@@ -164,6 +164,69 @@ MR.library = (function () {
     });
   }
 
+  /* ---------------- 筛选与列表区域（独立渲染，输入时不闪烁） ---------------- */
+  function renderListArea() {
+    const root = ui.root;
+    if (!root || !document.body.contains(root)) return;
+    const area = root.querySelector("#libListArea");
+    if (!area) return;
+    const s = state();
+    const view = s.settings.libView === "list" ? "list" : "grid";
+    const all = s.library;
+    const counts = {};
+    FILTERS.forEach((f) => { counts[f.k] = all.filter((b) => matchesFilter(b, f.k)).length; });
+    const books = sortList(filtered());
+    let html = "";
+    html += '<div class="chip-row" id="libChips">' + FILTERS.map((f) =>
+      '<button class="chip' + (ui.filter === f.k ? " active" : "") + '" data-filter="' + f.k + '">' + f.name + "<b>" + counts[f.k] + "</b></button>").join("") + "</div>";
+    html += '<div class="lib-bar">' +
+      '<span class="lib-count">' + (ui.query ? "找到 " + books.length + " 本" : "共 " + all.length + " 本") + "</span>" +
+      '<div class="lib-bar-r">' +
+        '<span class="pill-select"><span id="libSortLabel">' + (SORTS.find((x) => x.k === (s.settings.libSort || "recent")) || SORTS[0]).name + "</span>" + MR.icon("down") +
+          '<select id="libSort" aria-label="排序">' + SORTS.map((x) => '<option value="' + x.k + '"' + ((s.settings.libSort || "recent") === x.k ? " selected" : "") + ">" + x.name + "</option>").join("") + "</select></span>" +
+        '<button class="icon-btn sm' + (view === "grid" ? " active" : "") + '" data-lview="grid" aria-label="网格视图">' + MR.icon("list") + "</button>" +
+        '<button class="icon-btn sm' + (view === "list" ? " active" : "") + '" data-lview="list" aria-label="列表视图">' + MR.icon("more") + "</button>" +
+      "</div>" +
+    "</div>";
+
+    if (!all.length) {
+      html += '<div class="empty"><div class="empty-ico">' + MR.icon("library") + "</div>" +
+        "<h3>书架还是空的</h3><p>把 EPUB、TXT、Markdown、FB2 或漫画 CBZ 导入进来，随时随地开始阅读。</p>" +
+        '<button class="btn primary" id="libEmptyImport">' + MR.icon("upload") + "导入书籍</button></div>";
+    } else if (!books.length && ui.query) {
+      html += '<div class="empty"><div class="empty-ico">' + MR.icon("search") + "</div><h3>没有找到匹配的书</h3><p>换个关键词试试，或者清空搜索。</p></div>";
+    } else if (!books.length) {
+      html += '<div class="empty"><div class="empty-ico">' + MR.icon("bookSmall") + "</div><h3>这里暂时没有书</h3><p>试试切换到其他分类，或导入新书。</p></div>";
+    } else {
+      html += '<div class="books ' + view + '" id="libBooks">' + books.map((b) => bookCardHtml(b, view)).join("") + "</div>";
+    }
+    area.innerHTML = html;
+
+    const contEl = root.querySelector("#libContinue");
+    if (contEl) contEl.addEventListener("click", () => { MR.bridge.haptic && MR.bridge.haptic(); MR.reader.open(contEl.dataset.bid); });
+    const sortSel = area.querySelector("#libSort");
+    if (sortSel) sortSel.addEventListener("change", () => {
+      state().settings.libSort = sortSel.value;
+      MR.store.saveSettings();
+      renderListArea();
+    });
+    area.querySelectorAll("[data-lview]").forEach((b) => b.addEventListener("click", () => {
+      const s2 = state();
+      if (s2.settings.libView === b.dataset.lview) return;
+      s2.settings.libView = b.dataset.lview;
+      MR.store.saveSettings();
+      renderListArea();
+    }));
+    area.querySelectorAll("[data-filter]").forEach((b) => b.addEventListener("click", () => {
+      ui.filter = b.dataset.filter;
+      MR.bridge.haptic && MR.bridge.haptic();
+      renderListArea();
+    }));
+    const ei = area.querySelector("#libEmptyImport");
+    if (ei) ei.addEventListener("click", openImport);
+    bindLongPress(area.querySelector("#libBooks") || area);
+  }
+
   function continueBook() {
     const list = state().library.filter((b) => b.lastReadAt > 0 && !b.finished && progressOf(b) < 100);
     if (!list.length) return null;

@@ -1,5 +1,5 @@
 {
-  "version": "1.17-1227c",
-  "build": "20261227-1227c",
+  "version": "1.17-2027Beta",
+  "build": "20270101-2027Beta2",
   "note": "每次发布新网页后修改 build（或 version），force-update.js 会检测到变化并自动清缓存 + 强制刷新"
 }
