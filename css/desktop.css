@@ -1,0 +1,291 @@
+/* ============================================================================
+   墨悦 MoRead · Web 桌面版布局（以 Windows 桌面版为蓝本）
+   - 底部标签栏改造为左侧竖向导航栏（Rail），带品牌区与版本信息；
+   - 主内容区居中限宽、保留舒适的阅读与卡片密度；
+   - 底部弹层改为居中对话框；设置子页面在右侧内容区滑入；
+   - 阅读器版心居中，翻页/滚动/奏折三种模式在宽屏下更接近桌面端。
+   作用域：html[data-ui="desktop"]，不影响 mobile.html / pad.html。
+   ============================================================================ */
+
+html[data-ui="desktop"] { --web-rail-w: 228px; --web-max-w: 1280px; }
+html[data-ui="desktop"] body { font-size: 15.5px; }
+
+/* ---------------- 应用骨架 ---------------- */
+html[data-ui="desktop"] .app {
+  height: 100%;
+  padding-left: var(--web-rail-w);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+}
+
+html[data-ui="desktop"] .app-header {
+  width: 100%;
+  max-width: var(--web-max-w);
+  margin: 0 auto;
+  padding: 30px 40px 10px;
+  box-sizing: border-box;
+  align-items: center;
+}
+html[data-ui="desktop"] .hd-title { font-size: 31px; letter-spacing: .05em; }
+html[data-ui="desktop"] .hd-sub { font-size: 11.5px; letter-spacing: .24em; margin-top: 6px; }
+html[data-ui="desktop"] .hd-actions { gap: 12px; }
+html[data-ui="desktop"] .hd-actions .icon-btn { width: 46px; height: 46px; }
+
+html[data-ui="desktop"] .view {
+  width: 100%;
+  max-width: var(--web-max-w);
+  margin: 0 auto;
+  box-sizing: border-box;
+  padding: 10px 40px 72px;
+}
+
+/* ---------------- 左侧导航栏（原底部 tabbar） ---------------- */
+html[data-ui="desktop"] .tabbar {
+  position: fixed;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  right: auto;
+  width: var(--web-rail-w);
+  height: 100%;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 6px;
+  padding: 24px 14px 18px;
+  box-sizing: border-box;
+  border-radius: 0 28px 28px 0;
+  background: var(--surface);
+  box-shadow: 12px 0 34px rgba(70, 84, 110, .11), 1px 0 0 var(--line);
+}
+html[data-mode="dark"][data-ui="desktop"] .tabbar { box-shadow: 12px 0 36px rgba(0, 0, 0, .42), 1px 0 0 var(--line); }
+
+html[data-ui="desktop"] .web-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 2px 10px 22px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+  flex: none;
+}
+html[data-ui="desktop"] .web-brand img {
+  width: 44px; height: 44px; border-radius: 15px; object-fit: cover; flex: none;
+  box-shadow: var(--sh-out-sm);
+}
+html[data-ui="desktop"] .web-brand b {
+  display: block; font-family: var(--font-display); font-size: 22px; font-weight: 400;
+  letter-spacing: .14em; line-height: 1.15; color: var(--ink);
+}
+html[data-ui="desktop"] .web-brand span {
+  display: block; margin-top: 3px; font-size: 10.5px; letter-spacing: .14em;
+  color: var(--faint); text-transform: uppercase;
+}
+
+html[data-ui="desktop"] .tab-item {
+  flex: none;
+  flex-direction: row;
+  justify-content: flex-start;
+  gap: 13px;
+  height: 48px;
+  padding: 0 15px;
+  border-radius: 16px;
+  text-align: left;
+  transition: color .2s, background .2s, transform .15s;
+}
+html[data-ui="desktop"] .tab-item svg.ic { width: 23px; height: 23px; }
+html[data-ui="desktop"] .tab-item small {
+  font-size: 14.5px; line-height: 1; letter-spacing: .06em; font-weight: 500;
+}
+html[data-ui="desktop"] .tab-item:hover { color: var(--ink); background: var(--accent-soft); }
+html[data-ui="desktop"] .tab-item.active { color: var(--accent); }
+html[data-ui="desktop"] .tab-item.active::before { inset: 0; border-radius: 16px; z-index: -1; }
+html[data-ui="desktop"] .tab-item.active:hover { background: transparent; }
+html[data-ui="desktop"] .tab-item:active { transform: scale(.98); }
+
+html[data-ui="desktop"] .web-rail-foot {
+  margin-top: auto;
+  padding: 14px 10px 2px;
+  border-top: 1px solid var(--line);
+  font-size: 11px;
+  letter-spacing: .08em;
+  color: var(--faint);
+  flex: none;
+}
+
+/* ---------------- 书架与卡片密度 ---------------- */
+html[data-ui="desktop"] .lib-search-row { margin-bottom: 18px; }
+html[data-ui="desktop"] .lib-search-row .search-box { height: 50px; }
+html[data-ui="desktop"] .cont-card { padding: 20px; margin-bottom: 20px; gap: 18px; }
+html[data-ui="desktop"] .books.grid { grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 30px 26px; }
+html[data-ui="desktop"] .books.list { gap: 14px; }
+html[data-ui="desktop"] .book-title { font-size: 14px; }
+html[data-ui="desktop"] .note-card, html[data-ui="desktop"] .ex-item { padding: 16px 18px; }
+html[data-ui="desktop"] .chip-row { flex-wrap: wrap; }
+
+/* 右下角悬浮导入按钮 */
+html[data-ui="desktop"] .fab {
+  position: fixed;
+  right: 36px;
+  bottom: 34px;
+  z-index: 45;
+  width: 56px;
+  height: 56px;
+  border-radius: 20px;
+}
+
+/* ---------------- 底部弹层 → 居中对话框 ---------------- */
+html[data-ui="desktop"] .sheet {
+  left: 50%;
+  right: auto;
+  bottom: auto;
+  top: 50%;
+  width: min(580px, calc(100vw - 96px));
+  max-height: 82vh;
+  padding-bottom: 0;
+  border-radius: 26px;
+  box-shadow: var(--sh-float), 0 24px 80px rgba(20, 28, 48, .32);
+  transform: translate(-50%, -46%) scale(.97);
+  opacity: 0;
+  transition: transform .28s var(--ease-out), opacity .2s var(--ease);
+}
+html[data-ui="desktop"] .sheet.show { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+html[data-ui="desktop"] .sheet-grip { display: none; }
+html[data-ui="desktop"] .sheet-head { padding: 18px 24px 10px; }
+html[data-ui="desktop"] .sheet-head h3 { font-size: 19px; }
+html[data-ui="desktop"] .sheet-body { padding: 4px 24px 22px; }
+html[data-ui="desktop"] .sheet-body.flush { padding-left: 0; padding-right: 0; }
+
+/* ---------------- 设置子页面：右侧内容区滑入并居中限宽 ---------------- */
+html[data-ui="desktop"] .subpage { left: var(--web-rail-w); }
+html[data-ui="desktop"] .sub-header {
+  width: 100%;
+  max-width: 940px;
+  margin: 0 auto;
+  padding: 26px 28px 12px;
+  box-sizing: border-box;
+}
+html[data-ui="desktop"] .sub-header h2 { font-size: 22px; }
+html[data-ui="desktop"] .sub-body {
+  width: 100%;
+  max-width: 940px;
+  margin: 0 auto;
+  padding: 8px 28px 48px;
+  box-sizing: border-box;
+}
+html[data-ui="desktop"] .sub-note { font-size: 12.5px; }
+html[data-ui="desktop"] .dialog { max-width: 380px; }
+
+/* ---------------- AI 问答 / 文章阅读：内容区限宽 ---------------- */
+html[data-ui="desktop"] .ai-page,
+html[data-ui="desktop"] .article-view { left: var(--web-rail-w); }
+html[data-ui="desktop"] .ai-msgs,
+html[data-ui="desktop"] .ai-inputbar { width: 100%; max-width: 920px; margin-left: auto; margin-right: auto; box-sizing: border-box; }
+html[data-ui="desktop"] .ai-page > .sub-header { width: 100%; max-width: 920px; margin: 0 auto; padding: 20px 24px 10px; box-sizing: border-box; }
+html[data-ui="desktop"] .article-head { width: 100%; max-width: 920px; margin: 0 auto; padding: 20px 24px 10px; box-sizing: border-box; }
+html[data-ui="desktop"] .article-scroll { width: 100%; max-width: 920px; margin: 0 auto; padding: 10px 24px 56px; box-sizing: border-box; }
+html[data-ui="desktop"] .article-scroll .art-body { max-width: 760px; margin: 0 auto; }
+
+/* ---------------- 阅读器：页边距完全由用户设置（--r-mx）控制 ---------------- */
+html[data-ui="desktop"] .reader-page {
+  padding-left: max(0px, calc(var(--r-mx) + env(safe-area-inset-left, 0px)));
+  padding-right: max(0px, calc(var(--r-mx) + env(safe-area-inset-right, 0px)));
+}
+html[data-ui="desktop"] .rd-top {
+  padding-left: max(24px, calc((100% - 1080px) / 2));
+  padding-right: max(24px, calc((100% - 1080px) / 2));
+  padding-top: 16px;
+  padding-bottom: 30px;
+}
+html[data-ui="desktop"] .rd-bottom {
+  padding-left: max(24px, calc((100% - 1080px) / 2));
+  padding-right: max(24px, calc((100% - 1080px) / 2));
+  padding-top: 28px;
+  padding-bottom: 18px;
+}
+html[data-ui="desktop"] .rd-toolbar { max-width: 720px; margin: 0 auto; }
+html[data-ui="desktop"] .reader-scroll .reader-content { max-width: none; }
+html[data-ui="desktop"] .reader-scroll { padding-left: max(0px, calc(var(--r-mx) + env(safe-area-inset-left, 0px))); padding-right: max(0px, calc(var(--r-mx) + env(safe-area-inset-right, 0px))); }
+html[data-ui="desktop"] .reader-scroll.memorial { padding-left: 14px; padding-right: 14px; }
+html[data-ui="desktop"] .rd-ibtn:hover { background: color-mix(in srgb, var(--r-ink) 12%, transparent); }
+html[data-ui="desktop"] .rd-toolbar button:hover { background: color-mix(in srgb, var(--r-ink) 9%, transparent); }
+
+/* 桌面浏览器：滚轮翻页等交互提示光标 */
+html[data-ui="desktop"] .reader-page { cursor: default; }
+/* ================= v1.17-1227c：书架 UI 重写（依据参考图：左栏信息 + 右栏三列封面） ================= */
+.shelf-wrap { display: grid; grid-template-columns: minmax(280px, 42%) minmax(0, 1fr); gap: clamp(20px, 3.2vw, 44px); align-items: stretch; min-height: 100%; }
+.shelf-side { display: flex; flex-direction: column; gap: 20px; min-width: 0; padding: 6px 2px 4px; }
+.shelf-greet { display: flex; flex-direction: column; gap: 6px; }
+.shelf-hello { font-family: var(--font-display, inherit); font-weight: 800; font-size: clamp(34px, 4.4vw, 54px); line-height: 1.12; letter-spacing: .02em; margin: 0; color: var(--ink, #111); }
+.shelf-now { font-size: clamp(12px, 1.15vw, 15px); letter-spacing: .04em; color: var(--ink-2, var(--muted, #555)); font-variant-numeric: tabular-nums; }
+.shelf-stats { display: flex; flex-direction: column; gap: 2px; margin-top: 2px; font-size: clamp(12.5px, 1.2vw, 15px); line-height: 1.5; color: var(--ink, #222); }
+.shelf-stat { display: flex; align-items: baseline; }
+.shelf-stat span { color: var(--ink-2, var(--muted, #555)); }
+.shelf-stat b { font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* 左栏底部：继续阅读卡片 */
+.shelf-continue {
+  margin-top: auto; display: flex; align-items: center; gap: 16px;
+  padding: 18px 20px; border-radius: 26px;
+  background: var(--surface-2, var(--sunken, #eef1f5));
+  box-shadow: none; border: none; cursor: pointer;
+  transition: transform .2s cubic-bezier(.22, 1, .36, 1), background .2s ease;
+  min-width: 0;
+}
+.shelf-continue:hover { transform: translateY(-2px); }
+.shelf-continue:active { transform: scale(.985); }
+.shelf-continue .sc-cover { width: 78px; height: 104px; flex: 0 0 auto; border-radius: 14px; overflow: hidden; background: var(--sunken, #e3e7ee); }
+.shelf-continue .sc-cover img, .shelf-continue .sc-cover .cv { width: 100%; height: 100%; object-fit: cover; }
+.shelf-continue .sc-info { min-width: 0; display: flex; flex-direction: column; gap: 7px; }
+.shelf-continue .sc-title { font-family: var(--font-display, inherit); font-weight: 700; font-size: clamp(17px, 1.8vw, 24px); line-height: 1.25; color: var(--ink, #111); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.shelf-continue .sc-meta { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; font-size: clamp(12px, 1.1vw, 14px); color: var(--ink-2, var(--muted, #555)); }
+.shelf-continue .sc-resume { font-size: clamp(13px, 1.25vw, 16px); font-weight: 600; color: var(--accent, #2f6fed); }
+.shelf-continue-empty { justify-content: center; color: var(--ink-2, var(--muted, #666)); font-size: 13px; cursor: default; }
+
+/* 右栏：工具条 + 三列封面 */
+.shelf-main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.shelf-tools { display: flex; align-items: center; gap: 10px; }
+.shelf-tools .search-box { flex: 1; min-width: 0; }
+.shelf-tools-r { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+.shelf-chips { margin: 0; }
+.shelf-bar-mini { margin: 0 0 4px; }
+.shelf-books.books, .shelf-books {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(16px, 2.4vw, 30px) clamp(14px, 2vw, 26px);
+  align-items: start;
+}
+.shelf-books.list { display: flex; flex-direction: column; gap: 10px; }
+.shelf-books.grid .book-card { display: flex; flex-direction: column; gap: 9px; background: transparent; border: none; box-shadow: none; padding: 0; border-radius: 0; }
+.shelf-books.grid .book-cover { width: 100%; aspect-ratio: 3 / 4; border-radius: 18px; overflow: hidden; box-shadow: 0 10px 22px -16px rgba(15, 23, 42, .45); transition: transform .22s cubic-bezier(.22, 1, .36, 1), box-shadow .22s ease; }
+.shelf-books.grid .book-card:hover .book-cover { transform: translateY(-3px); box-shadow: 0 18px 30px -18px rgba(15, 23, 42, .45); }
+.shelf-books.grid .book-cover img, .shelf-books.grid .book-cover .cv { width: 100%; height: 100%; object-fit: cover; }
+.shelf-books.grid .book-info { padding: 0 2px; }
+.shelf-books.grid .book-title { font-size: clamp(13px, 1.2vw, 16px); font-weight: 500; line-height: 1.45; color: var(--ink, #111); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.shelf-books.grid .book-author { display: none; }
+.shelf-books .book-more-btn { opacity: 0; transition: opacity .15s ease; }
+.shelf-books .book-card:hover .book-more-btn { opacity: .75; }
+
+/* 响应式：窄窗口 / 小屏回退为上下结构 */
+@media (max-width: 860px) {
+  .shelf-wrap { grid-template-columns: 1fr; gap: 18px; }
+  .shelf-side { gap: 12px; padding: 0; }
+  .shelf-hello { font-size: 30px; }
+  .shelf-continue { margin-top: 4px; padding: 14px 16px; border-radius: 20px; }
+  .shelf-books.books, .shelf-books { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  .shelf-books.books, .shelf-books { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* v1.17-1227c：书架左栏茉莉花点缀 + 每日一言 */
+.shelf-decor { position: relative; margin-top: 4px; display: flex; align-items: center; gap: 8px; min-height: 140px; }
+.jasmine-wrap { width: clamp(104px, 11vw, 148px); flex: 0 0 auto; margin: -14px 0 -10px -14px; animation: jasmineFloat 7s ease-in-out infinite; }
+.jasmine-svg { width: 100%; height: auto; display: block; filter: drop-shadow(0 8px 16px rgba(110, 145, 115, .18)); }
+.shelf-quote { flex: 1; min-width: 0; padding: 4px 0 4px 12px; border-left: 2px solid var(--line, rgba(128, 128, 128, .22)); }
+.quote-k { font-size: 11px; letter-spacing: .24em; color: var(--ink-2, var(--muted, #888)); margin-bottom: 6px; }
+.quote-t { font-family: var(--font-display, inherit); font-size: clamp(14px, 1.35vw, 18px); line-height: 1.62; color: var(--ink, #222); }
+.quote-f { margin-top: 8px; font-size: 12px; color: var(--ink-2, var(--muted, #888)); text-align: right; }
+@keyframes jasmineFloat { 0%, 100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-6px) rotate(2deg); } }
+@media (prefers-reduced-motion: reduce) { .jasmine-wrap { animation: none; } }

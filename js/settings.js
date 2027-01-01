@@ -1,0 +1,570 @@
+window.MR = window.MR || {};
+
+/* 设置（我的）：外观、阅读偏好、字体、分类、离线保存、数据备份与关于 */
+MR.settings = (function () {
+  const U = MR.util;
+  const esc = U.esc;
+  const $ = (id) => document.getElementById(id);
+  const state = () => MR.store.state;
+  const S = () => state().settings;
+
+  const MODES = [
+    { k: "day", name: "日间", ic: "sun" }, { k: "night", name: "夜间", ic: "moon" },
+    { k: "eye", name: "护眼", ic: "eye" }, { k: "nighteye", name: "夜护", ic: "eyeSlash" },
+    { k: "ink", name: "高对比", ic: "eye" },
+  ];
+  const FONTS = [
+    { k: "serif", name: "思源宋体", desc: "内置 · 思源宋体 SemiBold，适合长篇阅读" },
+    { k: "canger", name: "仓耳今楷", desc: "内置 · 仓耳今楷 04，楷书风带手写温度" },
+    { k: "fzxbs", name: "方正小标宋", desc: "内置 · 方正小标宋，标题感强" },
+    { k: "sans", name: "系统字体", desc: "系统默认字体 · 不加载额外字体文件" },
+  ];
+  const PAGE_FONTS = [
+    { k: "serif", name: "思源宋体" }, { k: "canger", name: "仓耳今楷" },
+    { k: "fzxbs", name: "方正小标宋" }, { k: "sans", name: "系统字体" },
+  ];
+
+  /* ============================ 子页面栈 ============================ */
+  const stack = [];
+  function openSubpage(title, renderFn) {
+    const root = $("subpageRoot");
+    const el = document.createElement("section");
+    el.className = "subpage";
+    el.innerHTML = '<header class="sub-header"><button class="icon-btn plain" data-suback="1" aria-label="返回">' + MR.icon("left") + "</button><h2>" + esc(title) + "</h2><span style=\"width:40px;flex:none\"></span></header><div class=\"sub-body\"></div>";
+    root.appendChild(el);
+    const body = el.querySelector(".sub-body");
+    const rec = { el, title, renderFn, rerender: () => renderFn(body, el, rec) };
+    stack.push(rec);
+    el.querySelector("[data-suback]").addEventListener("click", () => back());
+    requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add("show")));
+    rec.rerender();
+    return rec;
+  }
+  function back() {
+    if (!stack.length) return false;
+    const rec = stack.pop();
+    rec.el.classList.remove("show");
+    setTimeout(() => rec.el.remove(), 330);
+    if (rec.onClose) { try { rec.onClose(); } catch (e) {} }
+    if (MR.main && MR.main.updateHeader) { try { MR.main.updateHeader(); } catch (e) {} }
+    return true;
+  }
+  function isOpen() { return stack.length > 0; }
+  function closeAll() { while (stack.length) { const rec = stack.pop(); rec.el.classList.remove("show"); setTimeout(() => rec.el.remove(), 330); } }
+
+  const PAGE_LABEL = { paged: "翻页", scroll: "滚动", memorial: "奏折" };
+  function pageLabel(p) { return PAGE_LABEL[p] || "翻页"; }
+  function dualSupported() { return !(window.MR_WEB && window.MR_WEB.ui === "mobile"); }
+
+  /* ============================ 设置（独立页面） ============================ */
+  function openSettingsPage() {
+    openSubpage("设置", (body) => {
+      const s = S();
+      const cats = allCategories();
+      let ver = "1.17-2027Beta";
+      try { ver = (typeof MR.bridge.version === "function" ? MR.bridge.version() : MR.bridge.version) || ver; } catch (e) {}
+      body.innerHTML =      '<div class="set-group"><div class="set-group-title">' + MR.icon("palette") + '阅读与外观</div><div class="set-card">' +
+        setRow("palette", "外观主题", modeName, "sub-appear", "palette") +
+        setRow("type", "阅读偏好", "字号 " + s.fontSize + " · " + pageLabel(s.pageMode) + (dualSupported() && s.dualColumn ? " · 双栏" : "") + " · " + fontName(s.fontFamily), "sub-read", "type") +
+        setRow("font", "字体管理", "3 款内置阅读字体 + 系统默认字体", "sub-fonts", "font") +
+      "</div></div>" +
+
+'<div class="set-group"><div class="set-group-title">' + MR.icon("tag") + '内容</div><div class="set-card">' +
+        setRow("cloud", "书源管理", "导入开源阅读书源 · 搜索并添加网络书籍", "sub-sources", "cloud") +
+        setRow("tag", "分类管理", cats.length ? cats.length + " 个分类" : "为书籍建立分类", "sub-cats", "tag") +
+      "</div></div>" +
+
+      '<div class="set-group"><div class="set-group-title">' + MR.icon("folder") + '数据与存储</div><div class="set-card">' +
+        '<div class="set-row" id="setStorageRow"><div class="set-ico">' + MR.icon("info") + '</div><div class="set-text"><b>存储用量</b><small id="setStorageSub">正在估算…</small></div><div class="set-val" id="setStorageVal">—</div></div>' +
+        setRow("offline", "保存离线网页", "拉取全部静态资源，再用浏览器「网页另存为」保存", "offline", "download") +
+        setRow("download", "导出备份", "书架信息、设置、进度、笔记与统计", "export", "download") +
+        setRow("upload", "导入备份", "从备份 JSON 恢复（覆盖当前数据）", "import", "upload") +
+        setRow("shield", "恢复出厂设置", "清空所有书籍、设置与统计", "reset", "trash", true) +
+      "</div></div>" +
+
+      '<div class="set-group"><div class="set-group-title">' + MR.icon("info") + '关于</div><div class="set-card">' +
+        setRow("refresh", "强制更新网页", "清空网页缓存并强制浏览器重新获取最新文件", "forceupdate", "refresh") +
+        setRow("quote", "功能说明", "从桌面端移植到 Web 端的取舍", "sub-about", "quote") +
+        setRow("user", "关于墨悦", "v" + esc(ver) + " · 本地优先的电子书阅读器", "sub-about2", "info") +
+      "</div></div>";
+      loadStorageEstimate();
+    });
+  }
+
+  /* ============================ 主页面 ============================ */
+  function render(root) {
+    const s = S();
+    const lib = state().library;
+    const totalSec = Object.values((state().stats && state().stats.days) || {}).reduce((a, b) => a + (Number(b) || 0), 0);
+    const finishedN = lib.filter((b) => b.finished).length;
+    const modeName = (MODES.find((t) => t.k === s.mode) || MODES[0]).name;
+    const cats = allCategories();
+    let ver = "1.17-2027Beta";
+    try { ver = (typeof MR.bridge.version === "function" ? MR.bridge.version() : MR.bridge.version) || ver; } catch (e) {}
+
+    root.innerHTML =
+      '<div class="profile-card">' +
+        '<div class="profile-logo"><img src="./assets/logo.png" alt="墨悦"></div>' +
+        '<div class="profile-info"><b>墨悦读者</b><span>v' + esc(ver) + '</span></div>' +
+        '<div class="profile-stats"><span>书架：' + lib.length + '本</span><span>阅读：' + U.fmtShortDuration(totalSec) + '</span><span>读完：' + finishedN + '本</span></div>' +
+      "</div>" +
+
+      '<div class="set-group"><div class="set-card">' +
+        setRow("settings", "设置", "外观 · 阅读 · 书源 · 数据", "sub-settings", "settings") +
+        setRow("user", "关于墨悦", "v" + esc(ver) + " · 本地优先的电子书阅读器", "sub-about2", "info") +
+      "</div></div>" +
+      '<div style="text-align:center;font-size:11px;color:var(--faint);padding:8px 0 4px;letter-spacing:.08em">MOREAD · WEB EDITION</div>';
+
+    if (!root.__setBound) { root.__setBound = true; root.addEventListener("click", onRootClick); }
+  }
+
+  function fontName(f) {
+    if (String(f).startsWith("custom:")) return String(f).slice(7);
+    const m = FONTS.find((x) => x.k === f);
+    return m ? m.name : "思源宋体";
+  }
+  function setRow(ico, title, sub, act, icon, danger) {
+    return '<button class="set-row" data-set="' + act + '">' +
+      '<div class="set-ico"' + (danger ? ' style="background:rgba(217,83,79,.13);color:#D9534F"' : "") + ">" + MR.icon(icon || ico) + "</div>" +
+      '<div class="set-text"><b' + (danger ? ' style="color:#D9534F"' : "") + ">" + esc(title) + "</b><small>" + esc(sub) + "</small></div>" +
+      (danger ? "" : '<span class="set-chev">' + MR.icon("right") + "</span>") +
+    "</button>";
+  }
+
+  let rootBoundEl = null;
+  async function onRootClick(e) {
+    const row = e.target.closest("[data-set]");
+    if (!row) return;
+    const act = row.dataset.set;
+    MR.bridge.haptic();
+    if (act === "sub-settings") { openSettingsPage(); return; }
+    if (act === "sub-sources") { if (MR.booksource) MR.booksource.openManager(); return; }
+    if (act === "sub-appear") { openAppearance(); return; }
+    if (act === "sub-read") { openReading(); return; }
+    if (act === "sub-fonts") { openFonts(); return; }
+    if (act === "sub-cats") { openCategories(); return; }
+    if (act === "sub-about" || act === "sub-about2") { openAbout(); return; }
+    if (act === "offline") { saveOfflinePage(); return; }
+    if (act === "export") { exportBackup(); return; }
+    if (act === "import") { importBackup(); return; }
+    if (act === "reset") { factoryReset(); return; }
+    if (act === "forceupdate") {
+      MR.ui.toast("正在清空缓存并强制刷新网页…", "ok");
+      setTimeout(function () { if (window.MRForceUpdate) window.MRForceUpdate(); else location.reload(); }, 150);
+      return;
+    }
+  }
+  async function saveOfflinePage() {
+    if (!MR.webx || !MR.webx.saveOffline) { MR.ui.toast("离线保存不可用", "warn"); return; }
+    MR.ui.toast("正在拉取页面全部静态资源…", "ok", 1800);
+    try {
+      const r = await MR.webx.saveOffline();
+      const msg = "已拉取 " + r.files + " 个文件（" + U.fmtSize(r.bytes) + "）" + (r.failed ? "，其中 " + r.failed + " 个未成功" : "") +
+        "。请现在使用浏览器自带的保存功能：电脑按 Ctrl+S（或菜单 → 网页另存为），选择「网页，全部」；手机端用浏览器菜单里的「保存网页 / 离线页面」。";
+      MR.ui.toast("静态资源已拉取完成，请用浏览器保存", "ok", 3000);
+      if (MR.ui && MR.ui.alert) MR.ui.alert("请用浏览器自带功能保存", msg);
+    } catch (e) { MR.ui.toast("拉取失败：" + (e && e.message || e), "warn", 2200); }
+  }
+  function isAiConfigured() { return false; }
+
+  async function loadStorageEstimate() {
+    const sub = $("setStorageSub"), val = $("setStorageVal");
+    if (!sub) return;
+    try {
+      const est = await MR.db.estimate();
+      const books = state().library.length;
+      if (sub.isConnected) {
+        sub.textContent = "书架 " + books + " 本" + (MR.db.isFallback() ? " · 精简存储模式" : " · IndexedDB 本地存储");
+        val.textContent = est.usage ? U.fmtSize(est.usage) : "—";
+      }
+    } catch (e) { if (sub.isConnected) sub.textContent = "本地存储"; }
+  }
+
+  /* ============================ 外观 ============================ */
+  function rgbText(hex) {
+    const h = MR.store.normalizeHex(hex);
+    if (!h) return "";
+    const n = parseInt(h.slice(1), 16);
+    return [255, 255, 255].map((m, i) => (n >> ((2 - i) * 8)) & 255).join(",");
+  }
+  function hexFromRgbText(v) {
+    const m = String(v || "").match(/(-?\d+)\s*[,，\s]\s*(-?\d+)\s*[,，\s]\s*(-?\d+)/);
+    if (!m) return "";
+    const c = [1, 2, 3].map((i) => Math.max(0, Math.min(255, Number(m[i]))));
+    return "#" + c.map((x) => x.toString(16).padStart(2, "0")).join("").toUpperCase();
+  }
+  function colorCodeInputs(prefix, value, placeholder, label) {
+    const hex = MR.store.normalizeHex(value) || "";
+    return '<div class="color-code-row" data-cprefix="' + prefix + '">' +
+      '<span class="color-dot" id="' + prefix + 'Dot" style="background:' + esc(hex || "transparent") + '"></span>' +
+      '<input class="input code-hex" id="' + prefix + 'Hex" type="text" autocomplete="off" spellcheck="false" maxlength="7" placeholder="' + placeholder + '" value="' + esc(hex) + '">' +
+      '<input class="input code-rgb" id="' + prefix + 'Rgb" type="text" autocomplete="off" spellcheck="false" placeholder="R,G,B" value="' + esc(rgbText(hex)) + '">' +
+      '<button class="btn sm primary" id="' + prefix + 'Apply" type="button">' + (label || "应用") + "</button>" +
+    "</div>";
+  }
+
+  function openAppearance() {
+    openSubpage("外观主题", (body) => {
+      const s = S();
+      const accent = s.accent || "";
+      body.innerHTML =
+        '<div class="sub-block"><h4>显示模式</h4>' +
+          '<div class="mode-row">' + MODES.map((m) => '<button class="mode-pill' + (s.mode === m.k ? " active" : "") + '" data-md="' + m.k + '">' + MR.icon(m.ic) + m.name + "</button>").join("") + "</div>" +
+          '<div class="sub-note">夜间与护眼会同时作用于书架和阅读器；「夜护」为深色底 + 低对比灰字，适合关灯阅读。</div>' +
+        "</div>" +
+        '<div class="sub-block"><h4>强调色</h4>' +
+          '<div class="swatches">' +
+            '<button class="swatch' + (!accent ? " active" : "") + '" data-ac="" style="background:#66AF96" title="主题默认"></button>' +
+            MR.store.ACCENTS.map((a) => '<button class="swatch' + (accent === a.color ? " active" : "") + '" data-ac="' + a.color + '" style="background:' + a.color + '" title="' + a.name + '"></button>').join("") +
+          "</div>" +
+          '<div class="sub-note" style="margin-top:10px">输入 16 进制（如 #66AF96）或 RGB（如 102,175,150）后点「应用」。</div>' +
+          colorCodeInputs("ac", accent && /^#[0-9a-f]{6}$/i.test(accent) ? accent : "", "#66AF96") +
+        "</div>" +
+        '<div class="sub-block"><h4>背景色</h4>' +
+          '<div class="swatches" style="margin-bottom:10px">' +
+            '<button class="swatch' + (!s.bgColor ? " active" : "") + '" data-bg="" style="background:var(--surface);display:grid;place-items:center;font-size:10px;color:var(--faint)">默认</button>' +
+            (s.bgColor ? '<span style="font-size:12px;color:var(--faint);align-self:center">当前 ' + esc(s.bgColor) + "</span>" : "") +
+          "</div>" +
+          colorCodeInputs("bg", s.bgColor || "", "#E7EAF0") +
+          '<div class="sub-note">输入 16 进制（如 #E7EAF0）或 RGB（如 231,234,240）后点「应用」：会以此颜色推导整套页面、卡片、输入框与文字配色，而不是覆盖一层蒙版。阅读器底色仍可在阅读样式 → 外观中单独调整。</div>' +
+        "</div>";
+      const syncDots = () => {
+        const ad = body.querySelector("#acDot"), bd = body.querySelector("#bgDot");
+        if (ad) ad.style.background = MR.store.normalizeHex(S().accent) || "transparent";
+        if (bd) bd.style.background = MR.store.normalizeHex(S().bgColor) || "transparent";
+      };
+      const applyCode = (prefix) => {
+        const hexIn = body.querySelector("#" + prefix + "Hex");
+        const rgbIn = body.querySelector("#" + prefix + "Rgb");
+        let hex = MR.store.normalizeHex(hexIn ? hexIn.value : "");
+        if (!hex) hex = hexFromRgbText(rgbIn ? rgbIn.value : "");
+        if (!hex) { MR.ui.toast("请输入有效的 16 进制（#RRGGBB）或 RGB（r,g,b）", "warn", 2000); return; }
+        if (prefix === "ac") S().accent = hex; else S().bgColor = hex;
+        MR.store.saveSettings(); MR.store.applyAppearance(); reRender(body);
+        MR.ui.toast("已应用 " + hex, "ok", 1200);
+      };
+      body.onclick = (e) => {
+        const md = e.target.closest("[data-md]");
+        if (md) { S().mode = md.dataset.md; MR.store.saveSettings(); MR.store.applyAppearance(); reRender(body); return; }
+        const ac = e.target.closest("[data-ac]");
+        if (ac) { S().accent = ac.dataset.ac; MR.store.saveSettings(); MR.store.applyAppearance(); reRender(body); return; }
+        const bg = e.target.closest("[data-bg]");
+        if (bg) { S().bgColor = ""; MR.store.saveSettings(); MR.store.applyAppearance(); reRender(body); return; }
+        if (e.target.closest("#acApply")) { applyCode("ac"); return; }
+        if (e.target.closest("#bgApply")) { applyCode("bg"); return; }
+      };
+      body.oninput = (e) => {
+        const id = e.target.id;
+        if (id === "acHex" || id === "acRgb") {
+          const rgbIn = body.querySelector("#acRgb");
+          if (rgbIn) rgbIn.value = rgbText(e.target.value);
+          syncDots();
+        } else if (id === "bgHex" || id === "bgRgb") {
+          const rgbIn = body.querySelector("#bgRgb");
+          if (rgbIn) rgbIn.value = rgbText(e.target.value);
+          syncDots();
+        }
+      };
+      body.onchange = (e) => {
+        if (e.target.id === "acRgb") { const h = hexFromRgbText(e.target.value); if (h) body.querySelector("#acHex").value = h; syncDots(); }
+        else if (e.target.id === "bgRgb") { const h = hexFromRgbText(e.target.value); if (h) body.querySelector("#bgHex").value = h; syncDots(); }
+      };
+    });
+  }
+  function reRender(body) {
+    // 找到所属 subpage 记录并重绘
+    const el = body.closest(".subpage");
+    const rec = stack.find((r) => r.el === el);
+    if (rec) rec.rerender();
+  }
+
+  /* ============================ 阅读偏好 ============================ */
+  function openReading() {
+    openSubpage("阅读偏好", (body) => {
+      const s = S();
+      body.innerHTML =
+        '<div class="sub-block"><h4>版式</h4><div class="set-card" style="padding:4px 15px 10px">' +
+          '<div class="stepper-row"><span>字号</span><div class="stepper"><button data-rstep="-1" data-rf="fontSize">−</button><b id="rfFs">' + s.fontSize + 'px</b><button data-rstep="1" data-rf="fontSize">＋</button></div></div>' +
+          '<div class="stepper-row"><span>行距</span><div class="bright-row" style="flex:1"><input type="range" class="rng" data-rr="lineHeight" min="1.2" max="2.8" step="0.05" value="' + s.lineHeight + '"><b style="width:44px;text-align:right;font-size:12.5px;color:var(--ink-2)" id="rfLh">' + Number(s.lineHeight).toFixed(2) + "</b></div></div>" +
+          '<div class="stepper-row"><span>字距</span><div class="bright-row" style="flex:1"><input type="range" class="rng" data-rr="letterSpacing" min="-0.02" max="0.2" step="0.01" value="' + s.letterSpacing + '"><b style="width:44px;text-align:right;font-size:12.5px;color:var(--ink-2)" id="rfLs">' + Number(s.letterSpacing).toFixed(2) + "</b></div></div>" +
+          '<div class="stepper-row"><span>段距</span><div class="bright-row" style="flex:1"><input type="range" class="rng" data-rr="paragraphSpacing" min="0" max="2.4" step="0.1" value="' + s.paragraphSpacing + '"><b style="width:44px;text-align:right;font-size:12.5px;color:var(--ink-2)" id="rfPs">' + Number(s.paragraphSpacing).toFixed(1) + "</b></div></div>" +
+          '<div class="stepper-row"><span>页边距</span><div class="stepper"><button data-rstep="-4" data-rf="margin">−</button><b id="rfMg">' + s.margin + 'px</b><button data-rstep="4" data-rf="margin">＋</button></div></div>' +
+          '<div class="opt-row"><label>两端对齐</label><label class="switch"><input type="checkbox" id="rfJustify"' + (s.justify !== false ? " checked" : "") + "><i></i></label></div>" +
+        "</div></div>" +
+        '<div class="sub-block"><h4>翻页与自动翻页</h4><div class="set-card" style="padding:10px 15px 12px">' +
+          '<div class="opt-grid" style="margin-bottom:6px">' +
+            '<button class="opt-pill' + (s.pageMode === "paged" ? " active" : "") + '" data-rpm="paged">左右翻页</button>' +
+            '<button class="opt-pill' + (s.pageMode === "scroll" ? " active" : "") + '" data-rpm="scroll">上下滚动</button>' +
+            '<button class="opt-pill' + (s.pageMode === "memorial" ? " active" : "") + '" data-rpm="memorial">奏折</button>' +
+          "</div>" +
+          '<div style="font-size:12.5px;color:var(--faint);margin:8px 0 4px">自动翻页</div>' +
+          '<div class="opt-grid">' + [0, 10, 15, 20, 30, 60].map((n) => '<button class="opt-pill' + (Number(s.autoTurnSec) === n ? " active" : "") + '" data-rauto="' + n + '">' + (n ? n + " 秒" : "关闭") + "</button>").join("") + "</div>" +
+        "</div></div>" +
+        '<div class="sub-block"><h4>翻页区域</h4><div class="set-card" style="padding:10px 15px 12px">' +
+          '<div class="opt-grid" style="gap:8px">' +
+            '<button class="opt-pill' + ((s.tapZone || "lr") === "lr" ? " active" : "") + '" data-rtap="lr">右侧下一页 · 左侧上一页</button>' +
+            '<button class="opt-pill' + (s.tapZone === "both" ? " active" : "") + '" data-rtap="both">两侧翻页（左右都翻下一页）</button>' +
+            '<button class="opt-pill' + (s.tapZone === "ud" ? " active" : "") + '" data-rtap="ud">滚动时上下点击翻章</button>' +
+          "</div>" +
+          '<div class="sub-note" style="margin-top:10px">「两侧翻页」：点击屏幕左右两侧都翻到下一页，中间区域呼出菜单；「滚动时上下点击翻章」：在上下滚动 / 奏折模式下，点屏幕上方 1/4 跳上一章、下方 1/4 跳下一章，中间区域呼出菜单。</div>' +
+        "</div></div>" +
+        (dualSupported() ? '<div class="sub-block"><h4>双栏阅读（仅桌面 / 平板 Web）</h4><div class="set-card" style="padding:10px 15px 12px">' +
+          '<div class="opt-grid">' +
+            '<button class="opt-pill' + (!s.dualColumn ? " active" : "") + '" data-rdual="0">单栏</button>' +
+            '<button class="opt-pill' + (s.dualColumn ? " active" : "") + '" data-rdual="1">双栏</button>' +
+          "</div>" +
+          '<div style="font-size:11.5px;color:var(--faint);margin-top:8px;line-height:1.55">双栏在左右翻页模式下每屏显示两栏，阅读器内「样式 → 版式」也可单独开关；手机版不提供。</div>' +
+        "</div></div>" : "") +
+        '<div class="sub-block"><h4>简繁转换（只影响显示，不修改原书）</h4><div class="set-card" style="padding:10px 15px 12px">' +
+          '<div class="opt-grid">' +
+            '<button class="opt-pill' + ((s.convert || "none") === "none" ? " active" : "") + '" data-rconv="none">原文</button>' +
+            '<button class="opt-pill' + (s.convert === "s2t" ? " active" : "") + '" data-rconv="s2t">简→繁</button>' +
+            '<button class="opt-pill' + (s.convert === "t2s" ? " active" : "") + '" data-rconv="t2s">繁→简</button>' +
+          "</div>" +
+        "</div></div>" +
+        '<div class="sub-block"><h4>阅读记录</h4><div class="set-card" style="padding:2px 15px">' +
+          '<div class="opt-row"><div><label style="display:block">统计阅读时长与字数</label><span style="font-size:11.5px;color:var(--faint)">关闭后不再记录新的阅读统计</span></div><label class="switch"><input type="checkbox" id="rfStats"' + (s.statsEnabled !== false ? " checked" : "") + "><i></i></label></div>" +
+          '<div class="opt-row"><div><label style="display:block">书末阅读卡片</label><span style="font-size:11.5px;color:var(--faint)">全书最后一章末尾显示「读毕」卡片</span></div><label class="switch"><input type="checkbox" id="rfEndCard"' + (s.showEndCard !== false ? " checked" : "") + "><i></i></label></div>" +
+        "</div></div>" +
+        '<div class="sub-note">这里修改的是全局默认样式；在阅读器内调整过的样式会单独保存在那本书上。点击「外观 → 阅读样式 → 应用到全部书籍」可统一覆盖。</div>';
+      body.onclick = (e) => {
+        const st = e.target.closest("[data-rstep]");
+        if (st) {
+          const f = st.dataset.rf, d = Number(st.dataset.rstep);
+          if (f === "fontSize") S().fontSize = Math.min(34, Math.max(13, (Number(S().fontSize) || 19) + d));
+          else if (f === "margin") S().margin = Math.min(44, Math.max(8, (Number(S().margin) || 22) + d));
+          const el = body.querySelector("#" + ({ fontSize: "rfFs", margin: "rfMg" }[f]));
+          if (el) el.textContent = S()[f] + "px";
+          MR.store.saveSettings();
+          return;
+        }
+        const pm = e.target.closest("[data-rpm]");
+        if (pm) { S().pageMode = pm.dataset.rpm; MR.store.saveSettings(); reRender(body); return; }
+        const rdual = e.target.closest("[data-rdual]");
+        if (rdual) {
+          S().dualColumn = rdual.dataset.rdual === "1";
+          if (S().dualColumn && S().pageMode !== "paged") S().pageMode = "paged";
+          MR.store.saveSettings(); reRender(body); return;
+        }
+        const cv = e.target.closest("[data-rconv]");
+        if (cv) { S().convert = cv.dataset.rconv; MR.store.saveSettings(); reRender(body); return; }
+        const au = e.target.closest("[data-rauto]");
+        if (au) { S().autoTurnSec = Number(au.dataset.rauto); MR.store.saveSettings(); reRender(body); return; }
+        const tz = e.target.closest("[data-rtap]");
+        if (tz) { S().tapZone = tz.dataset.rtap; MR.store.saveSettings(); reRender(body); if (MR.ui && MR.ui.toast) MR.ui.toast("翻页区域已更新", "ok", 1200); return; }
+      };
+      body.oninput = (e) => {
+        const r = e.target.closest("[data-rr]");
+        if (r) {
+          const f = r.dataset.rr, v = Number(r.value);
+          S()[f] = v;
+          const lab = body.querySelector("#" + ({ lineHeight: "rfLh", letterSpacing: "rfLs", paragraphSpacing: "rfPs" }[f]));
+          if (lab) lab.textContent = f === "paragraphSpacing" ? v.toFixed(1) : v.toFixed(2);
+          MR.store.saveSettings();
+        }
+      };
+      body.onchange = (e) => {
+        if (e.target.id === "rfJustify") { S().justify = e.target.checked; MR.store.saveSettings(); }
+        else if (e.target.id === "rfStats") { S().statsEnabled = e.target.checked; MR.store.saveSettings(); }
+        else if (e.target.id === "rfEndCard") { S().showEndCard = e.target.checked; MR.store.saveSettings(); }
+      };
+    });
+  }
+
+  /* ============================ 字体管理 ============================ */
+  function openFonts() {
+    openSubpage("字体管理", (body) => {
+      const s = S();
+      const cur = s.fontFamily || "serif";
+      body.innerHTML =
+        '<div class="sub-block"><h4>选择正文字体</h4><div class="set-card" style="padding:2px 15px">' +
+          FONTS.map((f) => '<button class="font-item" data-pick="' + f.k + '" style="width:100%;text-align:left">' +
+            '<div class="font-prev" style="font-family:' + MR.store.fontStack(f.k) + '">墨</div>' +
+            '<div class="font-info"><b>' + f.name + "</b><small>" + f.desc + "</small></div>" +
+            '<span class="rd-check">' + (cur === f.k ? MR.icon("check") : "") + "</span></button>").join("") +
+        "</div></div>" +
+        '<div class="sub-note">界面直接使用系统默认字体，不再内置 MiSans。阅读字体可选站点托管的 3 款字体（思源宋体、仓耳今楷、方正小标宋）或系统默认字体；不读取系统字体列表，也不支持导入本地字体。</div>';
+      body.onclick = (e) => {
+        const pick = e.target.closest("[data-pick]");
+        if (pick) { S().fontFamily = pick.dataset.pick; MR.store.saveSettings(); reRender(body); MR.ui.toast("正文字体已切换", "ok", 1200); }
+      };
+    });
+  }
+
+  /* ============================ 分类管理 ============================ */
+  function allCategories() {
+    const set = new Set(S().categories || []);
+    state().library.forEach((b) => { if (b.category) set.add(b.category); });
+    return Array.from(set);
+  }
+  function openCategories() {
+    openSubpage("分类管理", (body) => {
+      const cats = allCategories();
+      const lib = state().library;
+    const totalSec = Object.values((state().stats && state().stats.days) || {}).reduce((a, b) => a + (Number(b) || 0), 0);
+    const finishedN = lib.filter((b) => b.finished).length;
+      body.innerHTML =
+        '<div class="set-card" style="padding:2px 15px;margin-bottom:12px">' +
+          (cats.length ? cats.map((c) => {
+            const n = lib.filter((b) => b.category === c).length;
+            return '<div class="feed-row"><div class="fr-main"><b>' + esc(c) + "</b><small>" + n + " 本书</small></div>" +
+              '<button class="icon-btn sm plain" data-cedit="' + esc(c) + '" aria-label="重命名">' + MR.icon("edit") + "</button>" +
+              '<button class="icon-btn sm plain" data-cdel="' + esc(c) + '" aria-label="删除">' + MR.icon("trash") + "</button></div>";
+          }).join("") : '<div class="sub-note" style="padding:12px 0;margin:0">还没有分类。添加分类后，可以在书架长按或点击「⋯」为书籍设置分类。</div>') +
+        "</div>" +
+        '<button class="btn primary block" id="catAddBtn">' + MR.icon("plus") + "新建分类</button>" +
+        '<div class="sub-note">删除分类只会移除分类名称，不会删除书籍；书籍会变为「未分类」。</div>';
+      body.onclick = async (e) => {
+        if (e.target.closest("#catAddBtn")) {
+          const name = await MR.ui.prompt("新建分类", "", { placeholder: "分类名称", okText: "创建" });
+          if (name === null) return;
+          const c = String(name).trim();
+          if (!c) { MR.ui.toast("分类名不能为空"); return; }
+          const list = S().categories || (S().categories = []);
+          if (!list.includes(c)) list.push(c);
+          MR.store.saveSettings(); reRender(body);
+          return;
+        }
+        const del = e.target.closest("[data-cdel]");
+        if (del) {
+          const c = del.dataset.cdel;
+          const ok = await MR.ui.confirm("删除分类「" + c + "」？", "该分类下的书籍会变为未分类，书籍本身不会被删除。", { okText: "删除", danger: true });
+          if (!ok) return;
+          S().categories = (S().categories || []).filter((x) => x !== c);
+          for (const b of state().library) { if (b.category === c) { b.category = ""; await MR.store.persistBook(b); } }
+          MR.store.saveSettings(); reRender(body); MR.ui.toast("已删除分类");
+          return;
+        }
+        const edit = e.target.closest("[data-cedit]");
+        if (edit) {
+          const c = edit.dataset.cedit;
+          const name = await MR.ui.prompt("重命名分类", c, { okText: "保存" });
+          if (name === null) return;
+          const nc = String(name).trim();
+          if (!nc || nc === c) return;
+          S().categories = Array.from(new Set((S().categories || []).map((x) => (x === c ? nc : x))));
+          for (const b of state().library) { if (b.category === c) { b.category = nc; await MR.store.persistBook(b); } }
+          MR.store.saveSettings(); reRender(body);
+        }
+      };
+    });
+  }
+
+  /* ============================ 备份 / 恢复 ============================ */
+  async function exportBackup() {
+    try {
+      const s = S();
+      const data = {
+        app: "MoRead", platform: "web", version: "1.17", exportedAt: new Date().toISOString(),
+        settings: s, ai: state().ai, stats: state().stats,
+        books: state().library.map((b) => { const c = Object.assign({}, b); delete c.__saveTimer; return c; }),
+        chat: (function () { try { return JSON.parse(localStorage.getItem("moread.chat.v1") || "[]"); } catch (e) { return []; } })(),
+      };
+      const json = JSON.stringify(data);
+      const kb = Math.round(json.length / 1024);
+      const d = new Date();
+      const stamp = d.getFullYear() + String(d.getMonth() + 1).padStart(2, "0") + String(d.getDate()).padStart(2, "0");
+      const filename = "moread-backup-" + stamp + ".json";
+      let downloaded = false;
+      try {
+        const blob = new Blob([json], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url; a.download = filename; a.style.display = "none";
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => { try { URL.revokeObjectURL(url); } catch (e) {} }, 4000);
+        downloaded = true;
+      } catch (e) { downloaded = false; }
+      if (downloaded) {
+        MR.ui.alert("备份已导出", "已生成备份文件 " + filename + "（约 " + kb + " KB，含书架信息、阅读进度、书签划线、设置、统计与 AI 对话），请妥善保存。\n\n注意：正文文件不包含在备份内，恢复后需重新导入原书。");
+      } else {
+        await U.copyText(json);
+        MR.ui.alert("备份已复制", "已生成备份 JSON（约 " + kb + " KB），并复制到剪贴板。\n\n正文文件不包含在备份内，恢复后需重新导入原书。");
+      }
+    } catch (e) { MR.ui.toast("导出失败：" + (e && e.message || e), "err", 2600); }
+  }
+
+  function importBackup() {
+    const input = $("filePick");
+    if (!input) return;
+    input.removeAttribute("hidden");
+    input.classList.add("file-pick");
+    if (!input.parentNode) document.body.appendChild(input);
+    try { input.value = ""; } catch (e) {}
+    input.setAttribute("accept", ".json,application/json,text/plain");
+    input.onchange = async () => {
+      const file = input.files && input.files[0];
+      input.value = "";
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const data = JSON.parse(text);
+        if (!data || data.app !== "MoRead" || !Array.isArray(data.books)) throw new Error("不是有效的墨悦备份文件");
+        const ok = await MR.ui.confirm("恢复备份？", "将用备份中的 " + data.books.length + " 本书架信息、设置与统计覆盖当前数据。\n\n注意：正文文件不在备份中，恢复后书籍需要重新导入同名文件才能阅读；当前书架、进度与笔记会被覆盖。", { okText: "覆盖恢复", danger: true });
+        if (!ok) return;
+        const settings = Object.assign({}, MR.store.DEFAULTS, data.settings || {});
+        const stats = MR.store.normalizeStats(data.stats || {});
+        const ai = Object.assign({}, MR.store.AI_DEFAULTS, data.ai || {});
+        await MR.db.kvSet("settings", settings);
+        await MR.db.kvSet("stats", stats);
+        await MR.db.kvSet("ai", ai);
+        try { localStorage.setItem("moread.ai", JSON.stringify(ai)); } catch (e) {}
+        if (Array.isArray(data.chat)) { try { localStorage.setItem("moread.chat.v1", JSON.stringify(data.chat.slice(-40))); } catch (e) {} }
+        // 覆盖书籍元数据（保留本地已有正文的仅更新元数据）
+        const existing = await MR.db.getAll("books");
+        for (const b of existing || []) { await MR.db.del("books", b.id); }
+        for (const b of data.books) {
+          if (!b || !b.id) continue;
+          const nb = MR.store.normBook(b);
+          await MR.db.put("books", nb);
+        }
+        await MR.ui.alert("恢复完成", "备份已恢复。应用将重新载入以应用设置。");
+        location.reload();
+      } catch (err) { MR.ui.toast("恢复失败：" + (err && err.message || err), "err", 3000); }
+    };
+    input.click();
+  }
+
+  async function factoryReset() {
+    const ok = await MR.ui.countdownConfirm("恢复出厂设置", "将永久删除本机上的全部书籍、阅读进度、书签划线、字体、RSS 缓存、设置与统计，且无法恢复。", "确认清除", 3);
+    if (!ok) return;
+    try {
+      for (const st of ["kv", "books", "content", "covers", "fonts"]) { try { await MR.db.clear(st); } catch (e) {} }
+      try { localStorage.removeItem("moread.ai"); localStorage.removeItem("moread.chat.v1"); localStorage.removeItem("moread.settings"); localStorage.removeItem("mr_fb_kv"); localStorage.removeItem("mr_fb_books"); localStorage.removeItem("mr_fb_content"); localStorage.removeItem("mr_fb_covers"); localStorage.removeItem("mr_fb_fonts"); } catch (e) {}
+      if (MR.web && MR.web.clearCookies) { try { MR.web.clearCookies(); } catch (e) {} }
+    } catch (e) {}
+    MR.ui.toast("已清除，正在重新载入…", "ok");
+    setTimeout(() => { try { location.reload(); } catch (e) {} }, 700);
+  }
+
+  /* ============================ 关于 ============================ */
+  function openAbout() {
+    let ver = "1.17-2027Beta";    try { ver = (typeof MR.bridge.version === "function" ? MR.bridge.version() : MR.bridge.version) || ver; } catch (e) {}
+    openSubpage("关于墨悦", (body) => {
+      body.innerHTML =
+        '<div class="profile-card" style="flex-direction:column;text-align:center;gap:10px;padding:24px 16px">' +
+          '<div class="profile-logo" style="width:72px;height:72px;border-radius:24px"><img src="./assets/logo.png" alt="" style="width:46px;height:46px"></div>' +
+          '<div><b style="font-family:var(--font-display);font-size:24px;letter-spacing:.12em">墨悦 MoRead</b><span style="display:block;margin-top:4px">v' + esc(ver) + ' · Web 网页版 · 本地优先</span></div>' +
+          '<div style="font-size:12.5px;line-height:1.8;color:var(--ink-2);max-width:340px">以 Windows 桌面版为蓝本移植到浏览器的纯静态 Web 应用：不需要服务器运行时，可直接托管在 InfinityFree 等免费静态空间。书籍正文与笔记保存在浏览器本地（IndexedDB / localStorage），阅读进度额外写入 Cookie，不需要账号。</div>' +
+        "</div>" +
+        '<div class="set-group"><div class="set-group-title">' + MR.icon("check") + '保留的能力</div><div class="set-card" style="padding:14px 16px;font-size:13px;line-height:1.9;color:var(--ink-2)">' +
+          "书架与导入（EPUB / TXT / Markdown / FB2 / HTML / CBZ 漫画；PDF 不再支持）<br>" +
+          "阅读器：左右翻页（桌面 / 平板可开启双栏阅读）、上下滚动与奏折模式、三套主题 × 四种显示模式、亮度与蓝光、自动翻页、简繁转换<br>" +
+          "内置字体：思源宋体 SemiBold、仓耳今楷、方正小标宋（由站点托管字体文件）；界面与「系统字体」选项直接使用系统默认字体，不再内置 MiSans<br>" +
+          "目录 / 进度 / 全书搜索 / 书签 / 划线五色 / 笔记 / 选词菜单 / 文末阅读卡片与分享<br>" +
+          "笔记聚合、摘录整理、阅读统计、自定义分类、备份导出与恢复、离线资源预加载（配合浏览器网页另存为）、Cookie 进度保护<br>" +
+          "「作者推荐」：自动读取站点根目录 books/ 下的 EPUB，点击即可直接阅读（无法导入本地文件时的兜底书源）<br>" +
+          "两套布局：桌面与平板（含 iPad）共用桌面宽屏侧栏版 index.html；检测到手机或窄屏时自动跳转到手机适配页 mobile.html" +
+        "</div></div>" +
+        '<div class="set-group"><div class="set-group-title">' + MR.icon("info") + '为 Web 端做出的取舍</div><div class="set-card" style="padding:14px 16px;font-size:13px;line-height:1.9;color:var(--ink-2)">' +
+          "移除了依赖桌面环境或浏览器无法实现的功能：<br>" +
+          "番茄书库、阅读小窗（mini）、老板键、系统托盘、全局快捷键、命令面板、窗口置顶与窗口控制、系统字体枚举与本地字体导入、数据目录迁移、锁屏密码、PDF 解析、拖拽系统文件导入。<br>" +
+          "原本由 Rust 后端完成的解析、存储与网络请求，改为在浏览器中用纯 JavaScript 实现；书籍正文保存在 IndexedDB，设置、AI 配置与对话保存在 localStorage，阅读进度额外写入 Cookie。AI 与 RSS 由浏览器直接请求目标服务，若对方未开放跨域（CORS）则可能无法访问。"
+        "</div></div>" +
+        '<div class="sub-note" style="text-align:center">感谢使用墨悦。愿你在这里读到的每一页，都算数。</div>';
+    });
+  }
+
+  MR.settings = { render, openSubpage, back, isOpen, closeAll };
+  return MR.settings;
+})();
